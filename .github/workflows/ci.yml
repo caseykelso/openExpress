@@ -1,0 +1,22 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - run: >
+          dnf install -y git python3 python3-pip python3-gobject python3-cairo
+          gtk4 libadwaita webkitgtk6.0 xorg-x11-server-Xvfb gettext libusb1
+          adwaita-sans-fonts
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - run: |
+          python3 -m venv --system-site-packages /opt/venv
+          /opt/venv/bin/pip install -e '.[test]' ruff
+      - run: /opt/venv/bin/ruff check .
+      - run: /opt/venv/bin/pytest -q
+      - run: OPENEXPRESS_TESTS_NO_DISPLAY=1 /opt/venv/bin/pytest -q
