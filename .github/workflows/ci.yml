@@ -8,15 +8,31 @@ jobs:
   test:
     runs-on: ubuntu-latest
     container: fedora:latest
+    timeout-minutes: 30
     steps:
       - run: >
           dnf install -y git python3 python3-pip python3-gobject python3-cairo
           gtk4 libadwaita webkitgtk6.0 xorg-x11-server-Xvfb gettext libusb1
-          adwaita-sans-fonts
+          adwaita-sans-fonts mesa-dri-drivers mesa-libGL mesa-libEGL shadow-utils
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - run: |
-          python3 -m venv --system-site-packages /opt/venv
-          /opt/venv/bin/pip install -e '.[test]' ruff
-      - run: /opt/venv/bin/ruff check .
-      - run: /opt/venv/bin/pytest -q
-      - run: OPENEXPRESS_TESTS_NO_DISPLAY=1 /opt/venv/bin/pytest -q
+      - name: prepare an unprivileged user
+        run: |
+          useradd -m runner
+          chown -R runner:runner "$GITHUB_WORKSPACE"
+          mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+      - name: install the package
+        run: |
+          runuser -u runner -- env HOME=/home/runner bash -c '
+            python3 -m venv --system-site-packages /home/runner/venv
+            /home/runner/venv/bin/pip install -e ".[test]" ruff pytest-timeout "pytest==8.4.2"
+          '
+      - run: runuser -u runner -- env HOME=/home/runner /home/runner/venv/bin/ruff check .
+      - name: tests without a display
+        run: >
+          runuser -u runner -- env HOME=/home/runner
+          OPENEXPRESS_TESTS_NO_DISPLAY=1 LIBGL_ALWAYS_SOFTWARE=1
+          /home/runner/venv/bin/pytest -q --timeout=120 --tb=short -rf
+      - name: tests with the hidden X server
+        run: >
+          runuser -u runner -- env HOME=/home/runner LIBGL_ALWAYS_SOFTWARE=1
+          /home/runner/venv/bin/pytest -q --timeout=120 --tb=short -rf
